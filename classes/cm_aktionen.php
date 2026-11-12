@@ -32,12 +32,17 @@ namespace local_kursassistent;
  */
 class cm_aktionen {
     /**
-     * Prüft, ob die ab Moodle 5.2 vorgesehene Klasse zur Verfügung steht.
+     * Prüft, ob die neue Klasse die benötigte Methode anbietet.
      *
+     * Die Klasse gibt es schon in Versionen, in denen ihr einzelne Methoden noch fehlen
+     * (etwa delete() oder move_before()). Deshalb zählt die Methode, nicht nur die Klasse.
+     *
+     * @param string $methode Name der Methode von cmactions
      * @return bool
      */
-    protected static function neue_api_vorhanden(): bool {
-        return class_exists('\core_courseformat\local\cmactions');
+    protected static function neue_api_vorhanden(string $methode): bool {
+        return class_exists('\core_courseformat\local\cmactions')
+            && method_exists('\core_courseformat\local\cmactions', $methode);
     }
 
     /**
@@ -89,7 +94,7 @@ class cm_aktionen {
         \core_php_time_limit::raise(600);
         raise_memory_limit(MEMORY_EXTRA);
 
-        if (self::neue_api_vorhanden()) {
+        if (self::neue_api_vorhanden('duplicate')) {
             // Die Abschnitts-ID wird immer ausdrücklich übergeben. cmactions::duplicate()
             // führt zwar null auf den Abschnitt des Originals zurück, prüft danach aber
             // gegen den unveränderten Parameter. Bei Modulen, die nicht auf der Kursseite
@@ -131,7 +136,7 @@ class cm_aktionen {
 
         require_once($CFG->dirroot . '/course/lib.php');
 
-        if (self::neue_api_vorhanden()) {
+        if (self::neue_api_vorhanden($vorcmid ? 'move_before' : 'move_end_section')) {
             $aktionen = self::aktionen($course);
             if ($vorcmid) {
                 $aktionen->move_before($cmid, $vorcmid);
@@ -166,7 +171,7 @@ class cm_aktionen {
 
         require_once($CFG->dirroot . '/course/lib.php');
 
-        if (self::neue_api_vorhanden()) {
+        if (self::neue_api_vorhanden('delete')) {
             self::aktionen($course)->delete($cmid, true);
             return;
         }
@@ -188,7 +193,7 @@ class cm_aktionen {
 
         require_once($CFG->dirroot . '/course/lib.php');
 
-        if (self::neue_api_vorhanden()) {
+        if (self::neue_api_vorhanden('set_visibility')) {
             self::aktionen($course)->set_visibility($cmid, $sichtbar);
             return;
         }

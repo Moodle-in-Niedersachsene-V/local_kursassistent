@@ -279,6 +279,62 @@ class manager {
     }
 
     /**
+     * Bestimmt die Art eines Textfeldes ohne Lernmaterial für die Übersicht.
+     *
+     * @param string $intro Inhalt des Textfeldes
+     * @return string video, lerninformation oder textfeld
+     */
+    public static function get_textfeld_art(string $intro): string {
+        if (preg_match('#<iframe\b|<video\b|<audio\b|youtu\.?be|vimeo\.com#i', $intro)) {
+            return 'video';
+        }
+        if (strpos($intro, 'local-kursassistent-label-icon') !== false) {
+            return 'lerninformation';
+        }
+
+        return 'textfeld';
+    }
+
+    /**
+     * Liefert den Anzeigenamen eines Textfeldes ohne Lernmaterial für die Übersicht.
+     *
+     * Der Name wird aus dem Inhalt abgeleitet und gekürzt. Bei eingebetteten Videos ohne Text
+     * steht „Eingebettetes Video“, wenn erkennbar mit dem Anbieter.
+     *
+     * @param string $name Name des Textfeldes
+     * @param string $intro Inhalt des Textfeldes
+     * @param string $art Art laut get_textfeld_art()
+     * @return string
+     */
+    public static function get_textfeld_anzeigename(string $name, string $intro, string $art): string {
+        $text = trim(html_entity_decode(strip_tags($intro), ENT_QUOTES, 'UTF-8'));
+        $text = trim((string) preg_replace('#\s+#u', ' ', $text));
+        if (preg_match('#^https?://\S+$#i', $text)) {
+            $text = '';
+        }
+        if ($text === '' && trim($name) !== '' && !preg_match('#^https?://#i', trim($name))) {
+            $text = trim($name);
+        }
+        $text = shorten_text($text, 60);
+
+        if ($art === 'video') {
+            $anbieter = '';
+            if (preg_match('#youtu\.?be#i', $intro)) {
+                $anbieter = 'YouTube';
+            } else if (preg_match('#vimeo\.com#i', $intro)) {
+                $anbieter = 'Vimeo';
+            }
+            $bezeichnung = get_string('textfeld_video', 'local_kursassistent');
+            if ($anbieter !== '') {
+                $bezeichnung .= ' (' . $anbieter . ')';
+            }
+            return $text === '' ? $bezeichnung : $bezeichnung . ': ' . $text;
+        }
+
+        return $text === '' ? get_string('textfeld_leer', 'local_kursassistent') : $text;
+    }
+
+    /**
      * Liefert den Titel aus der Überschrift eines Textfeldes des Assistenten.
      *
      * @param string $intro Inhalt des Textfeldes

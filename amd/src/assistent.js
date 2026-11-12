@@ -1659,7 +1659,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         // Aktivitäten vom Server laden.
         Ajax.call([{
             methodname: 'local_kursassistent_get_course_activities',
-            args: {courseid: courseid}
+            args: {courseid: courseid, textfelder: panelKey === 'uebersicht'}
         }])[0].done(function(response) {
             $loader.remove();
 
@@ -3023,7 +3023,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
     function ladeUebersichtNeu($container) {
         Ajax.call([{
             methodname: 'local_kursassistent_get_course_activities',
-            args: {courseid: courseid}
+            args: {courseid: courseid, textfelder: true}
         }])[0].done(function(response) {
             var $meldung = $container.find('.local-kursassistent-panelmeldung').detach();
             $container.empty();
@@ -3060,6 +3060,11 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
      */
     function setzeAbschnittKlappe($sectionRow, einklappen) {
         $sectionRow.nextUntil('.local-kursassistent-section-row').toggleClass('d-none', einklappen);
+        if (!einklappen && !$('#local-kursassistent-textfelder-schalter').prop('checked')
+                && $('#local-kursassistent-textfelder-schalter').length) {
+            $sectionRow.nextUntil('.local-kursassistent-section-row', '.local-kursassistent-textfeldzeile')
+                .addClass('d-none');
+        }
         var $btn = $sectionRow.find('.local-kursassistent-av-klapp');
         $btn.attr('aria-expanded', einklappen ? 'false' : 'true');
         $btn.find('.fa').toggleClass('fa-chevron-down', !einklappen).toggleClass('fa-chevron-right', einklappen);
@@ -3184,7 +3189,27 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             'class': 'btn btn-sm btn-outline-secondary',
             text: 'Alle Abschnitte ausklappen'
         });
+        var $textfelderSchalter = $('<input>', {
+            type: 'checkbox',
+            id: 'local-kursassistent-textfelder-schalter',
+            'class': 'form-check-input ml-1',
+            checked: true
+        });
+        var $textfelderLabel = $('<label>', {
+            'for': 'local-kursassistent-textfelder-schalter',
+            'class': 'form-check-label small ml-4 mb-0',
+            text: 'Textfelder anzeigen'
+        });
         $sichtbarkeitBar.append($alleEinBtn, $alleAusBtn, $alleZuBtn, $alleAufBtn);
+        var hatTextfelder = response.activities.some(function(a) {
+            return !!a.textfeldart;
+        });
+        if (hatTextfelder) {
+            $sichtbarkeitBar.append($('<span>', {'class': 'form-check d-inline-flex align-items-center ml-3'}).append(
+                $textfelderSchalter, $textfelderLabel,
+                erstelleHilfeIcon('uebersicht_textfelder_help_title', 'uebersicht_textfelder_help')
+            ));
+        }
         $container.append($sichtbarkeitBar);
 
         var $tabelle = $('<table>', {'class': 'table table-sm table-striped local-kursassistent-uebersicht-table'});
@@ -3223,8 +3248,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                     $tbody.append($('<tr>', {'class': 'local-kursassistent-av-leer'}).append($('<td>'), $('<td>', {
                         colspan: 8,
                         'class': 'text-muted small',
-                        text: 'Keine Aktivitäten, die hier angezeigt werden. Textfelder, eingebettete Videos und ' +
-                            'Ähnliches erscheinen in dieser Liste nicht.'
+                        text: 'Keine Aktivitäten in diesem Abschnitt.'
                     })));
                 }
             });
@@ -3262,7 +3286,19 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             }).append($('<i>', {'class': 'icon fa fa-arrows fa-fw m-0'})));
             $row.append($griffCell);
 
-            var $nameCell = $('<td>', {text: act.name});
+            var $nameCell = $('<td>');
+            if (act.textfeldart) {
+                var artText = {video: 'Video', lerninformation: 'Lerninformation'};
+                $row.addClass('local-kursassistent-textfeldzeile');
+                $nameCell.append($('<i>', {'class': 'icon fa fa-align-left fa-fw text-muted', 'aria-hidden': 'true'}));
+                $nameCell.append($('<span>', {'class': 'text-muted', text: ' ' + act.name + ' '}));
+                $nameCell.append($('<span>', {
+                    'class': 'badge badge-light border text-muted',
+                    text: artText[act.textfeldart] || 'Textfeld'
+                }));
+            } else {
+                $nameCell.text(act.name);
+            }
             if (!actVisible) {
                 $nameCell.addClass('text-muted');
             }
@@ -3325,10 +3361,14 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             var $completionCell = $('<td>');
             var badgeClasses = {'0': 'badge-secondary', '1': 'badge-primary', '2': 'badge-success'};
             var badgeClass = badgeClasses[String(act.completion)] || 'badge-success';
-            $completionCell.append($('<span>', {
-                'class': 'badge ' + badgeClass,
-                text: completionText
-            }));
+            if (act.textfeldart) {
+                $completionCell.append($('<span>', {'class': 'text-muted', text: '–'}));
+            } else {
+                $completionCell.append($('<span>', {
+                    'class': 'badge ' + badgeClass,
+                    text: completionText
+                }));
+            }
             $row.append($completionCell);
             $row.append($('<td>', {text: restrictionTexts.length > 0 ? restrictionTexts.join('; ') : '–'}));
 
@@ -3346,6 +3386,11 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
 
         $tabelle.append($tbody);
         $container.append($tabelle);
+
+        // Textfelder ein- oder ausblenden (nur in dieser Ansicht).
+        $textfelderSchalter.on('change', function() {
+            $tbody.find('.local-kursassistent-textfeldzeile').toggleClass('d-none', !this.checked);
+        });
 
         // Sichtbarkeits-Toggle-Handler.
         $container.on('click', '.local-kursassistent-vis-toggle', function() {
@@ -3479,7 +3524,11 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
      */
     function massenSichtbarkeit($container, visible) {
         var updates = [];
-        $container.find('.local-kursassistent-vis-toggle').each(function() {
+        // Ausgeblendete Textfeld-Zeilen bleiben unverändert.
+        var $schalter = $container.find('.local-kursassistent-vis-toggle').filter(function() {
+            return $(this).closest('tr.local-kursassistent-textfeldzeile.d-none').length === 0;
+        });
+        $schalter.each(function() {
             var $btn = $(this);
             var current = parseInt($btn.data('visible'), 10);
             if (current !== visible) {
@@ -3495,14 +3544,14 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             return;
         }
 
-        $container.find('.local-kursassistent-vis-toggle').css('opacity', 0.4);
+        $schalter.css('opacity', 0.4);
 
         Ajax.call([{
             methodname: 'local_kursassistent_set_visibility',
             args: {courseid: courseid, updates: updates}
         }])[0].done(function() {
             etwasEingefuegt = true;
-            $container.find('.local-kursassistent-vis-toggle').each(function() {
+            $schalter.each(function() {
                 var $btn = $(this);
                 $btn.data('visible', visible).attr('data-visible', visible);
                 $btn.find('img').attr('src', M.cfg.wwwroot + '/local/kursassistent/pix/' +
@@ -3515,7 +3564,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 }
             });
         }).fail(function() {
-            $container.find('.local-kursassistent-vis-toggle').css('opacity', 1);
+            $schalter.css('opacity', 1);
             Notification.alert('Fehler', 'Die Sichtbarkeit konnte nicht geändert werden.', 'OK');
         });
     }
@@ -4891,7 +4940,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         $container.empty().append($('<p>', {'class': 'text-muted', text: 'Lade Aktivitäten …'}));
         Ajax.call([{
             methodname: 'local_kursassistent_get_course_activities',
-            args: {courseid: courseid}
+            args: {courseid: courseid, textfelder: werkzeug === 'uebersicht'}
         }])[0].done(function(response) {
             $container.empty();
             if (!response.completionenabled && werkzeug !== 'uebersicht') {

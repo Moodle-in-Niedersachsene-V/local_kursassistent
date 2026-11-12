@@ -448,6 +448,12 @@ class local_kursassistent_external extends external_api {
     public static function get_course_activities_parameters(): external_function_parameters {
         return new external_function_parameters([
             'courseid' => new external_value(PARAM_INT, 'Kurs-ID'),
+            'textfelder' => new external_value(
+                PARAM_BOOL,
+                'Auch Textfelder ohne Lernmaterial liefern (für die Übersicht)',
+                VALUE_DEFAULT,
+                false
+            ),
         ]);
     }
 
@@ -455,12 +461,16 @@ class local_kursassistent_external extends external_api {
      * Liefert alle sichtbaren Aktivitäten eines Kurses mit Abschluss- und Voraussetzungsinformationen.
      *
      * @param int $courseid
+     * @param bool $textfelder Auch übrige Textfelder liefern
      * @return array
      */
-    public static function get_course_activities(int $courseid): array {
+    public static function get_course_activities(int $courseid, bool $textfelder = false): array {
         global $DB, $CFG;
 
-        $params = self::validate_parameters(self::get_course_activities_parameters(), ['courseid' => $courseid]);
+        $params = self::validate_parameters(
+            self::get_course_activities_parameters(),
+            ['courseid' => $courseid, 'textfelder' => $textfelder]
+        );
         $context = \context_course::instance($params['courseid']);
         self::validate_context($context);
         require_capability('local/kursassistent:use', $context);
@@ -516,12 +526,17 @@ class local_kursassistent_external extends external_api {
         foreach ($modinfo->get_cms() as $cm) {
             // Von Lehrkräften verborgene Module gehören mit in die Liste.
             $name = $cm->name;
+            $textfeldart = '';
             if ($cm->modname === 'label') {
                 $intro = isset($labelintros[$cm->instance]) ? (string) $labelintros[$cm->instance]->intro : '';
-                if (!manager::ist_lernmaterial_label($intro)) {
+                if (manager::ist_lernmaterial_label($intro)) {
+                    $name = manager::get_lernmaterial_anzeigename($cm->name, $intro);
+                } else if ($params['textfelder']) {
+                    $textfeldart = manager::get_textfeld_art($intro);
+                    $name = manager::get_textfeld_anzeigename($cm->name, $intro, $textfeldart);
+                } else {
                     continue;
                 }
-                $name = manager::get_lernmaterial_anzeigename($cm->name, $intro);
             }
 
             // Modultypen, die nicht auf der Kursseite erscheinen, überspringen. Dazu zählt
@@ -577,6 +592,7 @@ class local_kursassistent_external extends external_api {
                 'restrictions' => $restrictions,
                 'availabilityjson' => $cm->availability ?? '',
                 'visible' => (int) $cm->visible,
+                'textfeldart' => $textfeldart,
                 'sectionvisible' => $sectionvismap[(int) $cm->sectionnum] ?? 1,
                 'hasgrade' => isset($gradeitems[$cm->modname . ':' . $cm->instance]),
                 'gradehidden' => isset($gradeitems[$cm->modname . ':' . $cm->instance])
@@ -704,6 +720,12 @@ class local_kursassistent_external extends external_api {
                 ])),
                 'availabilityjson' => new external_value(PARAM_RAW, 'Availability-JSON'),
                 'visible' => new external_value(PARAM_INT, 'Aktivität sichtbar (0/1)'),
+                'textfeldart' => new external_value(
+                    PARAM_ALPHA,
+                    'Leer, textfeld, video oder lerninformation (nur bei Textfeldern ohne Lernmaterial)',
+                    VALUE_DEFAULT,
+                    ''
+                ),
                 'sectionvisible' => new external_value(PARAM_INT, 'Abschnitt sichtbar (0/1)'),
                 'hasgrade' => new external_value(PARAM_BOOL, 'Aktivität hat ein Bewertungselement', VALUE_DEFAULT, false),
                 'gradehidden' => new external_value(PARAM_INT, 'Bewertung im Bewertungsbuch verborgen (0/1)', VALUE_DEFAULT, 0),
