@@ -3066,6 +3066,50 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
     }
 
     /**
+     * Baut die Zeile eines Abschnitts in der Übersicht.
+     *
+     * @param {Object} abschnitt sectionnum, sectionname und sectionvisible
+     * @return {jQuery}
+     */
+    function baueAbschnittsZeile(abschnitt) {
+        var sectionVisible = abschnitt.sectionvisible !== undefined ? abschnitt.sectionvisible : 1;
+        var $sectionRow = $('<tr>', {'class': 'local-kursassistent-section-row'});
+        var $klappCell = $('<td>', {'class': 'text-center'});
+        $klappCell.append($('<button>', {
+            type: 'button',
+            'class': 'btn btn-sm p-0 local-kursassistent-av-klapp',
+            'aria-expanded': 'true',
+            title: 'Abschnitt ein- oder ausklappen'
+        }).append($('<i>', {'class': 'icon fa fa-chevron-down fa-fw m-0', 'aria-hidden': 'true'})));
+        var $sectionTd = $('<td>', {
+            'class': 'font-weight-bold local-kursassistent-av-sectionheader',
+            text: abschnitt.sectionname
+        });
+        var $sectionVisCell = $('<td>', {'class': 'text-center'});
+        var $sectionToggle = $('<button>', {
+            type: 'button',
+            'class': 'btn btn-sm p-0 local-kursassistent-vis-toggle',
+            'data-id': abschnitt.sectionnum,
+            'data-type': 'section',
+            'data-visible': sectionVisible,
+            title: sectionVisible ? 'Abschnitt ausblenden' : 'Abschnitt einblenden'
+        });
+        $sectionToggle.append($('<img>', {
+            src: M.cfg.wwwroot + '/local/kursassistent/pix/' +
+                (sectionVisible ? 'eye.svg' : 'eye-off.svg'),
+            alt: sectionVisible ? 'Sichtbar' : 'Verborgen',
+            'class': 'local-kursassistent-vis-icon'
+        }));
+        if (!sectionVisible) {
+            $sectionToggle.addClass('local-kursassistent-vis-hidden');
+        }
+        $sectionVisCell.append($sectionToggle);
+        $sectionRow.append($klappCell, $sectionTd, $sectionVisCell,
+            $('<td>'), $('<td>'), $('<td>'), $('<td>'), $('<td>'), $('<td>'));
+        return $sectionRow;
+    }
+
+    /**
      * Baut die Zelle mit dem Schalter, der die Bewertung einer Aktivität verbirgt oder zeigt.
      *
      * @param {Object} act Aktivität aus get_course_activities
@@ -3169,44 +3213,33 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         // Abschnitte für Sichtbarkeits-Toggle sammeln.
         var sectionsSeen = {};
 
+        // Abschnitte ohne anzeigbare Aktivität erscheinen trotzdem, damit sie sich ein- und ausblenden lassen.
+        var ausgegeben = {};
+        var haengeLeereAbschnitteAn = function(bisNummer) {
+            (response.sections || []).forEach(function(abschnitt) {
+                if (abschnitt.sectionnum < bisNummer && !ausgegeben[abschnitt.sectionnum]) {
+                    ausgegeben[abschnitt.sectionnum] = true;
+                    $tbody.append(baueAbschnittsZeile(abschnitt));
+                    $tbody.append($('<tr>', {'class': 'local-kursassistent-av-leer'}).append($('<td>'), $('<td>', {
+                        colspan: 8,
+                        'class': 'text-muted small',
+                        text: 'Keine Aktivitäten, die hier angezeigt werden. Textfelder, eingebettete Videos und ' +
+                            'Ähnliches erscheinen in dieser Liste nicht.'
+                    })));
+                }
+            });
+        };
+
         response.activities.forEach(function(act) {
             if (act.sectionnum !== lastSection) {
                 sectionsSeen[act.sectionnum] = true;
-                var sectionVisible = act.sectionvisible !== undefined ? act.sectionvisible : 1;
-                var $sectionRow = $('<tr>', {'class': 'local-kursassistent-section-row'});
-                var $klappCell = $('<td>', {'class': 'text-center'});
-                $klappCell.append($('<button>', {
-                    type: 'button',
-                    'class': 'btn btn-sm p-0 local-kursassistent-av-klapp',
-                    'aria-expanded': 'true',
-                    title: 'Abschnitt ein- oder ausklappen'
-                }).append($('<i>', {'class': 'icon fa fa-chevron-down fa-fw m-0', 'aria-hidden': 'true'})));
-                var $sectionTd = $('<td>', {
-                    'class': 'font-weight-bold local-kursassistent-av-sectionheader',
-                    text: act.sectionname
-                });
-                var $sectionVisCell = $('<td>', {'class': 'text-center'});
-                var $sectionToggle = $('<button>', {
-                    type: 'button',
-                    'class': 'btn btn-sm p-0 local-kursassistent-vis-toggle',
-                    'data-id': act.sectionnum,
-                    'data-type': 'section',
-                    'data-visible': sectionVisible,
-                    title: sectionVisible ? 'Abschnitt ausblenden' : 'Abschnitt einblenden'
-                });
-                $sectionToggle.append($('<img>', {
-                    src: M.cfg.wwwroot + '/local/kursassistent/pix/' +
-                        (sectionVisible ? 'eye.svg' : 'eye-off.svg'),
-                    alt: sectionVisible ? 'Sichtbar' : 'Verborgen',
-                    'class': 'local-kursassistent-vis-icon'
+                haengeLeereAbschnitteAn(act.sectionnum);
+                $tbody.append(baueAbschnittsZeile({
+                    sectionnum: act.sectionnum,
+                    sectionname: act.sectionname,
+                    sectionvisible: act.sectionvisible
                 }));
-                if (!sectionVisible) {
-                    $sectionToggle.addClass('local-kursassistent-vis-hidden');
-                }
-                $sectionVisCell.append($sectionToggle);
-                $sectionRow.append($klappCell, $sectionTd, $sectionVisCell,
-                    $('<td>'), $('<td>'), $('<td>'), $('<td>'), $('<td>'), $('<td>'));
-                $tbody.append($sectionRow);
+                ausgegeben[act.sectionnum] = true;
                 lastSection = act.sectionnum;
             }
 
@@ -3308,6 +3341,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             }));
             $tbody.append($row);
         });
+        // Leere Abschnitte nach der letzten Aktivität.
+        haengeLeereAbschnitteAn(Infinity);
 
         $tabelle.append($tbody);
         $container.append($tabelle);
