@@ -2247,7 +2247,12 @@ class local_kursassistent_external extends external_api {
                     'completionstate' => new external_value(PARAM_INT, 'Abschlussstatus-Code'),
                     'status' => new external_value(PARAM_ALPHA, 'done, overdue, progress oder open', VALUE_DEFAULT, 'open'),
                     'grade' => new external_value(PARAM_TEXT, 'Bewertung als Text, leer ohne Bewertung', VALUE_DEFAULT, ''),
-                    'needsgrading' => new external_value(PARAM_BOOL, 'Aufgabe: abgegeben, Bewertung steht aus', VALUE_DEFAULT, false),
+                    'needsgrading' => new external_value(
+                        PARAM_BOOL,
+                        'Aufgabe: abgegeben, Bewertung steht aus',
+                        VALUE_DEFAULT,
+                        false
+                    ),
                 ])),
             ])),
             'users' => new external_multiple_structure(new external_single_structure([
