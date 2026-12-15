@@ -69,18 +69,40 @@ $form = new \local_kursassistent\pick_file_form(null, [
     'accepted_types' => $acceptedtypes,
     'return_types' => $returntypes,
     'maxbytes' => $course->maxbytes ?? 0,
+    'typ' => $type->typ,
+    'abschlussmoeglich' => (new completion_info($course))->is_enabled(),
 ]);
 
 if ($form->is_cancelled()) {
     redirect($returnurl);
 } else if ($data = $form->get_data()) {
-    \local_kursassistent\manager::create_label_with_file(
-        $courseid,
-        $sectionnum,
-        $type,
-        $data->datei,
-        (string) ($data->name ?? '')
-    );
+    if ($type->typ === 'datei') {
+        // Material wird als Datei-Aktivität angelegt: eigene Seite, sichtbar im Arbeitsplaner,
+        // Abschluss „Ansehen“ möglich. Bilder bleiben Textfelder, weil sie direkt auf der Kursseite stehen.
+        $cmid = \local_kursassistent\manager::create_resource_with_file(
+            $courseid,
+            $sectionnum,
+            (int) $data->datei,
+            (string) ($data->name ?? ''),
+            !empty($data->abschlussansehen)
+        );
+        if (!$cmid) {
+            redirect(
+                $PAGE->url,
+                get_string('dateifehlt', 'local_kursassistent'),
+                null,
+                \core\output\notification::NOTIFY_ERROR
+            );
+        }
+    } else {
+        \local_kursassistent\manager::create_label_with_file(
+            $courseid,
+            $sectionnum,
+            $type,
+            $data->datei,
+            (string) ($data->name ?? '')
+        );
+    }
 
     // Der Parameter sagt dem Assistenten, dass das Einfügen geklappt hat. Beim Abbrechen fehlt er.
     $successurl = new moodle_url('/course/view.php', ['id' => $courseid, 'kaergebnis' => 'datei'], 'section-' . $sectionnum);

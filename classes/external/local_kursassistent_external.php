@@ -2240,12 +2240,14 @@ class local_kursassistent_external extends external_api {
                 'totalusers' => new external_value(PARAM_INT, 'Gesamtzahl Teilnehmer'),
                 'completedusers' => new external_value(PARAM_INT, 'Abgeschlossen'),
                 'due' => new external_value(PARAM_INT, 'Erwarteter Abschluss (Zeitstempel), 0 ohne Termin', VALUE_DEFAULT, 0),
+                'canrate' => new external_value(PARAM_BOOL, 'Aufgabe: Nutzer darf bewerten', VALUE_DEFAULT, false),
                 'usercompletions' => new external_multiple_structure(new external_single_structure([
                     'userid' => new external_value(PARAM_INT, 'Nutzer-ID'),
                     'completed' => new external_value(PARAM_BOOL, 'Abgeschlossen ja/nein'),
                     'completionstate' => new external_value(PARAM_INT, 'Abschlussstatus-Code'),
                     'status' => new external_value(PARAM_ALPHA, 'done, overdue, progress oder open', VALUE_DEFAULT, 'open'),
                     'grade' => new external_value(PARAM_TEXT, 'Bewertung als Text, leer ohne Bewertung', VALUE_DEFAULT, ''),
+                    'needsgrading' => new external_value(PARAM_BOOL, 'Aufgabe: abgegeben, Bewertung steht aus', VALUE_DEFAULT, false),
                 ])),
             ])),
             'users' => new external_multiple_structure(new external_single_structure([
@@ -2653,18 +2655,24 @@ class local_kursassistent_external extends external_api {
             'course' => $params['courseid'],
         ], '*', MUST_EXIST);
 
-        if (!empty($params['beforecmid'])) {
-            $DB->get_record('course_modules', [
-                'id' => $params['beforecmid'],
-                'course' => $params['courseid'],
-            ], '*', MUST_EXIST);
-        }
-
         $course = get_course($params['courseid']);
         $abschnittid = \local_kursassistent\cm_aktionen::abschnitt_id(
             $params['courseid'],
             $params['sectionnum']
         );
+
+        if (!empty($params['beforecmid'])) {
+            $vormodul = $DB->get_record('course_modules', [
+                'id' => $params['beforecmid'],
+                'course' => $params['courseid'],
+            ], '*', MUST_EXIST);
+
+            // Der Zielabschnitt bestimmt die Position. Liegt das Vorgängermodul in einem anderen
+            // Abschnitt, wäre sonst dessen Abschnitt maßgeblich. Dann ans Ende des Zielabschnitts.
+            if ((int) $vormodul->section !== $abschnittid) {
+                $params['beforecmid'] = 0;
+            }
+        }
 
         \local_kursassistent\cm_aktionen::verschieben(
             $course,

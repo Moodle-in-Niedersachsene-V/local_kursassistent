@@ -217,6 +217,82 @@ class manager {
     }
 
     /**
+     * Legt eine Datei als Datei-Aktivität (mod_resource) im Kurs an.
+     *
+     * Im Gegensatz zum Textfeld hat die Aktivität eine eigene Seite, erscheint im
+     * Arbeitsplaner der Lernenden und kennt den Abschluss „Ansehen“. Das Anlegen
+     * läuft über create_module(), damit Kurs-Cache, Ereignisse und Abschluss stimmen.
+     *
+     * @param int $courseid
+     * @param int $sectionnum
+     * @param int $draftitemid Entwurfsbereich mit der Datei (Upload oder Repository-Auswahl)
+     * @param string $name Name der Aktivität; leer für den Dateinamen
+     * @param bool $abschlussansehen Abschluss „Ansehen“ einstellen (nur wenn der Kurs Abschluss nutzt)
+     * @return int cmid der Datei-Aktivität, 0 wenn keine Datei im Entwurf liegt
+     */
+    public static function create_resource_with_file(
+        int $courseid,
+        int $sectionnum,
+        int $draftitemid,
+        string $name = '',
+        bool $abschlussansehen = false
+    ): int {
+        global $CFG, $DB, $USER;
+
+        require_once($CFG->dirroot . '/course/modlib.php');
+
+        $usercontext = \context_user::instance($USER->id);
+        $entwurf = get_file_storage()->get_area_files($usercontext->id, 'user', 'draft', $draftitemid, 'id', false);
+        $datei = reset($entwurf);
+        if (!$datei) {
+            return 0;
+        }
+
+        $course = get_course($courseid);
+        $module = $DB->get_record('modules', ['name' => 'resource', 'visible' => 1], '*', MUST_EXIST);
+        $config = get_config('resource');
+
+        $moduleinfo = new \stdClass();
+        $moduleinfo->modulename = 'resource';
+        $moduleinfo->module = $module->id;
+        $moduleinfo->course = $course->id;
+        $moduleinfo->section = $sectionnum;
+        $moduleinfo->visible = 1;
+        $moduleinfo->visibleoncoursepage = 1;
+        $moduleinfo->name = \core_text::substr(self::bereinige_name($name, $datei->get_filename()), 0, 255);
+        $moduleinfo->introeditor = ['text' => '', 'format' => FORMAT_HTML, 'itemid' => 0];
+        $moduleinfo->showdescription = 0;
+        $moduleinfo->cmidnumber = '';
+        $moduleinfo->groupmode = 0;
+        $moduleinfo->groupingid = 0;
+        $moduleinfo->files = $draftitemid;
+        // Darstellung und Optionen aus den Einstellungen von mod_resource übernehmen.
+        $moduleinfo->display = (int) ($config->display ?? 0);
+        $moduleinfo->popupwidth = (int) ($config->popupwidth ?? 620);
+        $moduleinfo->popupheight = (int) ($config->popupheight ?? 450);
+        $moduleinfo->printintro = (int) ($config->printintro ?? 0);
+        $moduleinfo->showsize = (int) ($config->showsize ?? 0);
+        $moduleinfo->showtype = (int) ($config->showtype ?? 0);
+        $moduleinfo->showdate = (int) ($config->showdate ?? 0);
+        $moduleinfo->filterfiles = (int) ($config->filterfiles ?? 0);
+        $moduleinfo->revision = 1;
+
+        $completioninfo = new \completion_info($course);
+        if ($abschlussansehen && $completioninfo->is_enabled()) {
+            $moduleinfo->completion = COMPLETION_TRACKING_AUTOMATIC;
+            $moduleinfo->completionview = 1;
+            $moduleinfo->completionexpected = 0;
+        } else {
+            $moduleinfo->completion = COMPLETION_TRACKING_NONE;
+        }
+
+        $erzeugt = create_module($moduleinfo);
+        rebuild_course_cache($courseid, true);
+
+        return (int) $erzeugt->coursemodule;
+    }
+
+    /**
      * Bereinigt einen Namen für ein Textfeld und begrenzt ihn auf 100 Zeichen.
      *
      * @param string $name Eingegebener Name

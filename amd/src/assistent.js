@@ -2760,7 +2760,9 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
 
         // Nachfolgende Aktivität bestimmen, vor die einsortiert wird.
         var beforecmid = 0;
-        var $naechste = $zeile.nextAll('.local-kursassistent-sortrow').first();
+        // Nur innerhalb des eigenen Abschnitts suchen. Am Abschnittsende darf nicht die erste
+        // Aktivität des nächsten Abschnitts als Ziel dienen, sonst landet die Aktivität dort.
+        var $naechste = $zeile.nextUntil('.local-kursassistent-section-row', '.local-kursassistent-sortrow').first();
         if ($naechste.length) {
             beforecmid = parseInt($naechste.data('cmid'), 10) || 0;
         }
@@ -4567,7 +4569,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 completionMap[uc.userid][a.cmid] = {
                     completed: uc.completed,
                     status: uc.status || (uc.completed ? 'done' : 'open'),
-                    grade: uc.grade || ''
+                    grade: uc.grade || '',
+                    needsgrading: !!uc.needsgrading
                 };
             });
         });
@@ -4591,6 +4594,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 if (status === 'overdue') {
                     hasOverdue = true;
                 }
+                var kannBewerten = a.modname === 'assign' && !!a.canrate;
                 return {
                     userid: user.userid,
                     cmid: a.cmid,
@@ -4598,6 +4602,10 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                     status: status,
                     statuslabel: labels.status[status],
                     grade: entry.grade || '',
+                    needsgrading: kannBewerten && !!entry.needsgrading,
+                    gradeurl: kannBewerten ? M.cfg.wwwroot + '/mod/assign/view.php?id=' + a.cmid +
+                        '&action=grader&userid=' + user.userid : '',
+                    gradelabel: kannBewerten ? fuelleBeschriftung(labels.rate, a.name, user.fullname) : '',
                     hasnote: note !== '',
                     note: note,
                     label: fuelleBeschriftung(labels.cell, a.name, user.fullname)
@@ -4690,10 +4698,13 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             {key: 'status_done', component: 'local_kursassistent'},
             {key: 'status_progress', component: 'local_kursassistent'},
             {key: 'status_open', component: 'local_kursassistent'},
-            {key: 'status_overdue', component: 'local_kursassistent'}
+            {key: 'status_overdue', component: 'local_kursassistent'},
+            {key: 'statistik_bewerten', component: 'local_kursassistent',
+                param: {aktivitaet: '@@A@@', person: '@@P@@'}}
         ]).then(function(strings) {
             var labels = {
                 cell: strings[0],
+                rate: strings[10],
                 general: strings[1],
                 status: {done: strings[6], progress: strings[7], open: strings[8], overdue: strings[9]}
             };

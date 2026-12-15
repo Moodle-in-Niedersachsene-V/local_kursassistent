@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_kursassistent';
-$plugin->version   = 2026100154;
+$plugin->version   = 2026100155;
 $plugin->requires  = 2025041400; // Moodle 5.x.
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.20.0 (Build: 2026100154)';
+$plugin->release   = '2.20.1 (Build: 2026100155)';
 $plugin->maintainer = 'Moodle in Niedersachsen e. V.';

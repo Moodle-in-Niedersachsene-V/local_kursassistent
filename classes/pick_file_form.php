@@ -66,6 +66,18 @@ class pick_file_form extends \moodleform {
         $mform->addRule('name', get_string('maximumchars', '', 100), 'maxlength', 100, 'client');
         $mform->addHelpButton('name', 'lernmaterialname', 'local_kursassistent');
 
+        // Nur bei Material als Datei-Aktivität und wenn der Kurs den Abschluss nutzt.
+        if (($customdata['typ'] ?? '') === 'datei' && !empty($customdata['abschlussmoeglich'])) {
+            $mform->addElement(
+                'advcheckbox',
+                'abschlussansehen',
+                get_string('abschlussansehen', 'local_kursassistent'),
+                get_string('abschlussansehen_text', 'local_kursassistent')
+            );
+            $mform->setDefault('abschlussansehen', 1);
+            $mform->addHelpButton('abschlussansehen', 'abschlussansehen', 'local_kursassistent');
+        }
+
         $this->add_action_buttons(true, get_string('uebernehmen', 'local_kursassistent'));
     }
 }

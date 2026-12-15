@@ -12,7 +12,7 @@ can extend the building blocks freely.
 ## Features
 
 - **Learning information**: text blocks with icon and heading (learning goals, prerequisites, tips, ...)
-- **Learning material**: files and images through the Moodle file picker, videos through a
+- **Learning material**: files (created as a file activity with optional completion "view") and images (text block) through the Moodle file picker, videos through a
   PeerTube selection, direct upload or an external link
 - **Activities**: jump to Moodle's "Add an activity" with the type and target section preselected
 - **Course setup**: change the course format, apply the content of a course template, apply
@@ -23,7 +23,7 @@ can extend the building blocks freely.
   learning paths, an overview with visibility, reordering by drag and drop and duplicating
   (also into another course), assigning competencies from the Exabis competence grid, and
   statistics with a status per person and activity (done, in progress, open, overdue), filters
-  and notes on participants, general or per activity
+  and notes on participants, general or per activity; for assignments a link opens Moodle's grader and marks submissions waiting for a grade
 - **My progress**: participants see their own completion progress in the course with the status
   of each activity, their next step and collapsible sections
 - **Work planner (block_workplanner)**: if the block is installed, learners see course infos, teacher notes per activity and the competencies of the activities there. Competencies are awarded in Exabis automatically once a learner has completed all activities a competency is assigned to (can be switched off in the settings)

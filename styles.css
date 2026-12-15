@@ -1055,3 +1055,14 @@
 .local-kursassistent-bereichsmodus .local-kursassistent-gruppenpfeil {
     display: none;
 }
+
+.local-kursassistent-grade-link {
+    display: inline-block;
+    padding: 0 0.25rem;
+    white-space: nowrap;
+}
+
+.local-kursassistent-grade-link-due {
+    font-weight: 700;
+    color: #b35900;
+}

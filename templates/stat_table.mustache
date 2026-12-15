@@ -42,7 +42,7 @@
                 "hasopen": false,
                 "hasoverdue": false,
                 "cells": [
-                    {"userid": 7, "cmid": 12, "sectionnum": 1, "status": "done", "statuslabel": "done", "grade": "85,00", "hasnote": true, "note": "Well done", "label": "Edit note on Task 1 for Anna Example"}
+                    {"userid": 7, "cmid": 12, "sectionnum": 1, "status": "done", "statuslabel": "done", "grade": "85,00", "needsgrading": false, "gradeurl": "https://example.com/mod/assign/view.php?id=12&action=grader&userid=7", "gradelabel": "Grade Task 1 for Anna Example", "hasnote": true, "note": "Well done", "label": "Edit note on Task 1 for Anna Example"}
                 ],
                 "general": {"userid": 7, "cmid": 0, "hasnote": true, "note": "Reliable", "label": "Edit general note for Anna Example"}
             }
@@ -96,6 +96,11 @@
                         {{#grade}}<span class="small font-weight-bold text-dark ml-1 local-kursassistent-stat-grade">{{grade}}</span>{{/grade}}
                         <i class="icon fa fa-comment text-primary ml-1 local-kursassistent-note-icon{{^hasnote}} d-none{{/hasnote}}" aria-hidden="true"></i>
                     </button>
+                    {{#gradeurl}}
+                    <a href="{{gradeurl}}" target="_blank" rel="noopener" class="local-kursassistent-grade-link{{#needsgrading}} local-kursassistent-grade-link-due{{/needsgrading}}" title="{{gradelabel}}" aria-label="{{gradelabel}}">
+                        <i class="icon fa fa-pencil-square-o" aria-hidden="true"></i>{{#needsgrading}}<span class="small ml-1">{{#str}} statistik_zu_bewerten, local_kursassistent {{/str}}</span>{{/needsgrading}}
+                    </a>
+                    {{/gradeurl}}
                 </td>
                 {{/cells}}
                 <td class="text-center small local-kursassistent-stat-total">{{total}}</td>

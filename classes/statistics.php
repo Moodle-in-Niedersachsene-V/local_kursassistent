@@ -49,6 +49,32 @@ class statistics {
     }
 
     /**
+     * Ermittelt, wer in einer Aufgabe abgegeben hat und noch keine Bewertung erhielt.
+     *
+     * Maßgeblich ist der aktuelle Versuch. Eine Abgabe im Entwurf zählt nicht.
+     *
+     * @param int $assignid Instanz der Aufgabe
+     * @return array Nutzer-ID => true
+     */
+    public static function aufgaben_zu_bewerten(int $assignid): array {
+        global $DB;
+
+        $sql = "SELECT s.userid
+                  FROM {assign_submission} s
+             LEFT JOIN {assign_grades} g
+                    ON g.assignment = s.assignment
+                   AND g.userid = s.userid
+                   AND g.attemptnumber = s.attemptnumber
+                 WHERE s.assignment = :assignid
+                   AND s.latest = 1
+                   AND s.status = :status
+                   AND (g.id IS NULL OR g.grade IS NULL OR g.grade < 0)";
+        $userids = $DB->get_fieldset_sql($sql, ['assignid' => $assignid, 'status' => 'submitted']);
+
+        return array_fill_keys(array_map('intval', $userids), true);
+    }
+
+    /**
      * Sammelt Aktivitäten, Teilnehmende und den Stand je Person und Aktivität.
      *
      * Die Berechtigung muss die aufrufende Stelle vorher geprüft haben.
@@ -113,6 +139,16 @@ class statistics {
                 }
             }
 
+            // Bei Aufgaben: wer hat abgegeben und wartet auf eine Bewertung.
+            $zubewerten = [];
+            $kannbewerten = false;
+            if ($cm->modname === 'assign') {
+                $kannbewerten = has_capability('mod/assign:grade', $cm->context);
+                if ($kannbewerten) {
+                    $zubewerten = self::aufgaben_zu_bewerten((int) $cm->instance);
+                }
+            }
+
             // Abschluss-Daten pro Teilnehmer ermitteln.
             $completedcount = 0;
             $usercompletions = [];
@@ -131,6 +167,7 @@ class statistics {
                     'completionstate' => (int) $data->completionstate,
                     'status' => self::activity_status($data, (int) $cm->completionexpected),
                     'grade' => $grades[(int) $user->id] ?? '',
+                    'needsgrading' => isset($zubewerten[(int) $user->id]),
                 ];
             }
 
@@ -150,6 +187,7 @@ class statistics {
                 'totalusers' => count($users),
                 'completedusers' => $completedcount,
                 'due' => (int) $cm->completionexpected,
+                'canrate' => $kannbewerten,
                 'usercompletions' => $usercompletions,
             ];
         }
