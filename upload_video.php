@@ -53,11 +53,12 @@ $sectionnum = optional_param('sectionnum', 0, PARAM_INT);
 $typeid = optional_param('typeid', 0, PARAM_INT);
 $labelname = optional_param('name', '', PARAM_TEXT);
 $darstellung = optional_param('darstellung', \local_kursassistent\manager::VIDEO_TEXT, PARAM_ALPHA);
-if (!in_array($darstellung, [
+$erlaubtedarstellungen = [
     \local_kursassistent\manager::VIDEO_TEXT,
     \local_kursassistent\manager::VIDEO_URL,
     \local_kursassistent\manager::VIDEO_INTERAKTIV,
-], true)) {
+];
+if (!in_array($darstellung, $erlaubtedarstellungen, true)) {
     kursassistent_upload_fail('invalid_display');
 }
 
