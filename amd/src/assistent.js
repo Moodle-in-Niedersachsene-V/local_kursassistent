@@ -444,6 +444,15 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             var typeid = $cb.data('typeid');
             var checked = $cb.is(':checked');
             $list.find('[data-typeid="' + typeid + '"]').not('.local-kursassistent-checkbox').toggleClass('d-none', !checked);
+
+            // Ist „PeerTube-Video wählen“ der vorgewählte Reiter, muss die Galerie sofort laden.
+            // Sonst gibt es nichts zum Auswählen, bis jemand den Reiter wechselt und zurückkehrt.
+            if (checked) {
+                var $wrap = $list.find('.local-kursassistent-videowrap[data-typeid="' + typeid + '"]');
+                if ($wrap.find('.local-kursassistent-tabbtn.active').data('tab') === 'verlinken') {
+                    ladeVideoGalerie($wrap.find('.local-kursassistent-videogallery'));
+                }
+            }
         });
 
         $list.on('click', '.local-kursassistent-tabbtn', function() {
@@ -837,8 +846,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         if (videolearn) {
             optionen.push({
                 wert: 'videolearn',
-                text: 'Als interaktives Video (nur PeerTube-Videos): erscheint im Arbeitsplaner, ' +
-                    'Fragen im Video möglich'
+                text: 'Als interaktives Video (PeerTube oder direkter Videolink, z. B. .mp4): ' +
+                    'erscheint im Arbeitsplaner, Fragen im Video möglich'
             });
         }
         var $gruppe = $('<fieldset>', {'class': 'local-kursassistent-videodarstellung mt-2'});
@@ -1535,6 +1544,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         var sectionnum = parseInt($overlay.find('.local-kursassistent-section').val(), 10);
         var auswahl = [];
         var videouploads = [];
+        var videoohneauswahl = false;
 
         $overlay.find('.local-kursassistent-checkbox:checked').each(function() {
             var typeid = parseInt($(this).data('typeid'), 10);
@@ -1553,17 +1563,17 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
 
                 if (activeTab === 'link') {
                     var url = $wrap.find('.local-kursassistent-linkinput').val() || '';
-                    if (url && darstellung !== 'text') {
+                    if (!url) {
+                        videoohneauswahl = true;
+                    } else if (darstellung !== 'text') {
                         auswahl.push({typeid: typeid, inhalt: '', name: videoname, darstellung: darstellung,
                             videourl: url});
-                    } else if (url) {
+                    } else {
                         var safeUrl = $('<div>').text(url).html();
                         inhalt = '<div class="local-kursassistent-video-embed"><p><a href="' + safeUrl +
                             '" target="_blank" rel="noopener">' + safeUrl + '</a></p></div>';
-                    } else {
-                        inhalt = '<p class="text-muted">Kein Link angegeben.</p>';
+                        auswahl.push({typeid: typeid, inhalt: inhalt, name: videoname});
                     }
-                    auswahl.push({typeid: typeid, inhalt: inhalt, name: videoname});
                 } else if (activeTab === 'verlinken') {
                     var $selected = $wrap.find('.local-kursassistent-galerie-item.selected');
                     var gurl = $selected.length ? $selected.data('url') : '';
@@ -1580,20 +1590,30 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                             '">' + safeGurl + '</a></p></div>';
                         auswahl.push({typeid: typeid, inhalt: inhalt, name: videoname});
                     }
-                    // Kein Video ausgewählt: Baustein wird einfach übersprungen.
+                    if (!gurl) {
+                        videoohneauswahl = true;
+                    }
                 } else if (activeTab === 'hochladen') {
                     var $fileinput = $wrap.find('.local-kursassistent-fileinput');
                     var file = $fileinput.length && $fileinput[0].files.length ? $fileinput[0].files[0] : null;
                     if (file) {
                         videouploads.push({typeid: typeid, file: file, name: videoname, darstellung: darstellung});
                     }
-                    // Kein Datei ausgewählt: Baustein wird einfach übersprungen (kein Platzhalter nötig).
+                    if (!file) {
+                        videoohneauswahl = true;
+                    }
                 }
             } else {
                 inhalt = '<p class="text-muted">Inhalt wird nach Upload ergänzt.</p>';
                 auswahl.push({typeid: typeid, inhalt: inhalt});
             }
         });
+
+        if (videoohneauswahl) {
+            Notification.alert('Hinweis',
+                'Bitte wähle ein Video aus, lade eine Datei hoch oder gib einen Link ein.', 'OK');
+            return;
+        }
 
         if (auswahl.length === 0 && videouploads.length === 0) {
             Notification.alert('Hinweis', 'Bitte wähle mindestens einen Baustein aus.', 'OK');
@@ -1619,10 +1639,30 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         $.when.apply($, promises).done(function() {
             etwasEingefuegt = true;
 
+            // Ergebnisse einsammeln: für interaktive Videos gibt es einen Link zum Editor der Fragen.
+            var weiterlinks = [];
+            Array.prototype.slice.call(arguments).forEach(function(r) {
+                if (r && Array.isArray(r.erzeugt)) {
+                    r.erzeugt.forEach(function(e) {
+                        if (e.weiterurl) {
+                            weiterlinks.push(e.weiterurl);
+                        }
+                    });
+                }
+            });
+
             var anzahl = auswahl.length + videouploads.length;
             zeigeMeldung($overlay, anzahl === 1
                 ? 'Ein Baustein wurde eingefügt.'
                 : anzahl + ' Bausteine wurden eingefügt.', 'erfolg');
+            weiterlinks.forEach(function(url) {
+                $overlay.find('.local-kursassistent-meldung').append(' ', $('<a>', {
+                    href: url,
+                    target: '_blank',
+                    rel: 'noopener',
+                    text: 'Fragen im interaktiven Video anlegen'
+                }));
+            });
 
             // Haken loesen, Eingaben aber stehen lassen: die Lehrkraft sieht weiterhin,
             // was sie geschrieben hat, ein zweiter Klick erzeugt aber nicht versehentlich

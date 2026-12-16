@@ -413,20 +413,27 @@ class manager {
         } else {
             $peertube = '\mod_videolearn\local\source\peertube';
             $geprueft = $peertube::parse_url($url);
-            if (!$geprueft || !$peertube::is_allowed_origin($geprueft['origin'])) {
-                throw new \moodle_exception('videolearnnurpeertube', 'local_kursassistent');
-            }
-            $info = $peertube::fetch_video_info($geprueft['origin'], $geprueft['id']);
-            if ($info['status'] === $peertube::INFO_PRIVATE) {
-                throw new \moodle_exception('videolearnprivat', 'local_kursassistent');
-            }
-            if ($info['status'] === $peertube::INFO_NOTFOUND) {
-                throw new \moodle_exception('videolearnnichtgefunden', 'local_kursassistent');
-            }
-            $moduleinfo->videosource = 'peertube';
             $moduleinfo->videourl = $url;
-            // Ohne die Länge stimmen Zeitleiste und Fortschritt erst nach dem ersten Abspielen.
-            $moduleinfo->videoduration = $info['status'] === $peertube::INFO_OK ? (int) $info['duration'] : 0;
+            $moduleinfo->videoduration = 0;
+            if ($geprueft) {
+                // Adresse eines PeerTube-Videos: der Server muss in mod_videolearn erlaubt sein.
+                if (!$peertube::is_allowed_origin($geprueft['origin'])) {
+                    throw new \moodle_exception('videolearnserver', 'local_kursassistent', '', $geprueft['origin']);
+                }
+                $info = $peertube::fetch_video_info($geprueft['origin'], $geprueft['id']);
+                if ($info['status'] === $peertube::INFO_PRIVATE) {
+                    throw new \moodle_exception('videolearnprivat', 'local_kursassistent');
+                }
+                if ($info['status'] === $peertube::INFO_NOTFOUND) {
+                    throw new \moodle_exception('videolearnnichtgefunden', 'local_kursassistent');
+                }
+                $moduleinfo->videosource = 'peertube';
+                // Ohne die Länge stimmen Zeitleiste und Fortschritt erst nach dem ersten Abspielen.
+                $moduleinfo->videoduration = $info['status'] === $peertube::INFO_OK ? (int) $info['duration'] : 0;
+            } else {
+                // Anderer Link: mod_videolearn spielt direkte Video-Adressen (z. B. .mp4) ab.
+                $moduleinfo->videosource = 'url';
+            }
             $moduleinfo->behaviour = 'immediatefeedback';
             $moduleinfo->pauseoninteraction = 1;
             $moduleinfo->allowskip = 0;

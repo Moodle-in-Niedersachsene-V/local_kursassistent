@@ -422,7 +422,12 @@ class local_kursassistent_external extends external_api {
                     $item['name'] ?? ''
                 );
             }
-            $erzeugt[] = ['typeid' => (int) $type->id, 'cmid' => $cmid];
+            $eintrag = ['typeid' => (int) $type->id, 'cmid' => $cmid, 'weiterurl' => ''];
+            if ($type->typ === 'video' && $darstellung === manager::VIDEO_INTERAKTIV) {
+                // Zum Anlegen der Fragen im Video geht es direkt in den Editor des Plugins.
+                $eintrag['weiterurl'] = (new \moodle_url('/mod/videolearn/edit.php', ['cmid' => $cmid]))->out(false);
+            }
+            $erzeugt[] = $eintrag;
         }
 
         rebuild_course_cache($params['courseid'], true);
@@ -440,6 +445,7 @@ class local_kursassistent_external extends external_api {
             'erzeugt' => new external_multiple_structure(new external_single_structure([
                 'typeid' => new external_value(PARAM_INT, 'Baustein-ID'),
                 'cmid' => new external_value(PARAM_INT, 'Erzeugtes Kursmodul'),
+                'weiterurl' => new external_value(PARAM_URL, 'Seite zum Weiterarbeiten, leer ohne', VALUE_DEFAULT, ''),
             ])),
         ]);
     }
