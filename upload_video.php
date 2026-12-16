@@ -52,6 +52,14 @@ $courseid = optional_param('courseid', 0, PARAM_INT);
 $sectionnum = optional_param('sectionnum', 0, PARAM_INT);
 $typeid = optional_param('typeid', 0, PARAM_INT);
 $labelname = optional_param('name', '', PARAM_TEXT);
+$darstellung = optional_param('darstellung', \local_kursassistent\manager::VIDEO_TEXT, PARAM_ALPHA);
+if (!in_array($darstellung, [
+    \local_kursassistent\manager::VIDEO_TEXT,
+    \local_kursassistent\manager::VIDEO_URL,
+    \local_kursassistent\manager::VIDEO_INTERAKTIV,
+], true)) {
+    kursassistent_upload_fail('invalid_display');
+}
 
 if (!$courseid || !$typeid) {
     kursassistent_upload_fail('missing_parameters');
@@ -142,7 +150,18 @@ $iframehtml = html_writer::tag(
 );
 
 try {
-    $cmid = \local_kursassistent\manager::create_label($courseid, $sectionnum, $type, $iframehtml, $labelname);
+    if ($darstellung === \local_kursassistent\manager::VIDEO_TEXT) {
+        $cmid = \local_kursassistent\manager::create_label($courseid, $sectionnum, $type, $iframehtml, $labelname);
+    } else {
+        $cmid = \local_kursassistent\manager::create_video_activity(
+            $courseid,
+            $sectionnum,
+            $type,
+            $baseurl . '/w/' . $uuid,
+            $labelname,
+            $darstellung
+        );
+    }
 } catch (\Exception $e) {
     kursassistent_upload_fail('label_creation_failed');
 }

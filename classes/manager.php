@@ -292,6 +292,168 @@ class manager {
         return (int) $erzeugt->coursemodule;
     }
 
+    /** Darstellung eines Videos: Textfeld mit Einbettung auf der Kursseite. */
+    const VIDEO_TEXT = 'text';
+    /** Darstellung eines Videos: Link-Aktivität (mod_url). */
+    const VIDEO_URL = 'url';
+    /** Darstellung eines Videos: interaktives Video (mod_videolearn). */
+    const VIDEO_INTERAKTIV = 'videolearn';
+
+    /**
+     * Prüft, ob das Plugin mod_videolearn in dieser Instanz installiert ist.
+     *
+     * @return bool
+     */
+    public static function videolearn_verfuegbar(): bool {
+        $info = \core_plugin_manager::instance()->get_plugin_info('mod_videolearn');
+
+        return $info !== null && $info->is_enabled() === true;
+    }
+
+    /**
+     * Stellt die Adresse eines Videos des eigenen PeerTube-Servers auf die Einbettungs-Adresse um.
+     *
+     * Nur Adressen des in repository_peertubeoauth eingetragenen Servers werden umgestellt. Alle anderen
+     * Adressen kommen unverändert zurück und werden nie als eingebettetes Fenster geladen.
+     *
+     * @param string $url Adresse des Videos
+     * @return string|null Einbettungs-Adresse oder null, wenn es kein Video des eigenen PeerTube ist
+     */
+    public static function peertube_embed_url(string $url): ?string {
+        $instanz = trim((string) get_config('peertubeoauth', 'instanceurl'));
+        if ($instanz === '') {
+            return null;
+        }
+        $instanzhost = strtolower((string) parse_url($instanz, PHP_URL_HOST));
+        $teile = parse_url(trim($url));
+        if (empty($teile['host']) || empty($teile['scheme']) || strtolower($teile['host']) !== $instanzhost) {
+            return null;
+        }
+        if (!in_array(strtolower($teile['scheme']), ['http', 'https'], true)) {
+            return null;
+        }
+        if (!preg_match('~^/(?:w|videos/watch|videos/embed)/([A-Za-z0-9_-]+)/?$~', $teile['path'] ?? '', $treffer)) {
+            return null;
+        }
+        $port = isset($teile['port']) ? ':' . (int) $teile['port'] : '';
+
+        return strtolower($teile['scheme']) . '://' . strtolower($teile['host']) . $port . '/videos/embed/' . $treffer[1];
+    }
+
+    /**
+     * Legt ein Video als eigene Aktivität an: Link (mod_url) oder interaktives Video (mod_videolearn).
+     *
+     * Beide haben eine eigene Seite, erscheinen im Arbeitsplaner und können den automatischen Abschluss
+     * nutzen. Der Abschluss wird nur gesetzt, wenn der Kurs die Abschlussverfolgung nutzt.
+     *
+     * @param int $courseid
+     * @param int $sectionnum
+     * @param \stdClass $type Baustein (Typ video)
+     * @param string $url Adresse des Videos
+     * @param string $name Name; leer für den Titel des Bausteins
+     * @param string $modus self::VIDEO_URL oder self::VIDEO_INTERAKTIV
+     * @return int cmid der Aktivität
+     * @throws \moodle_exception wenn die Adresse oder die Darstellung nicht zulässig ist
+     */
+    public static function create_video_activity(
+        int $courseid,
+        int $sectionnum,
+        \stdClass $type,
+        string $url,
+        string $name,
+        string $modus
+    ): int {
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/course/modlib.php');
+
+        $url = trim(clean_param($url, PARAM_URL));
+        if ($url === '' || !preg_match('~^https?://~i', $url)) {
+            throw new \moodle_exception('videoadresseungueltig', 'local_kursassistent');
+        }
+
+        $course = get_course($courseid);
+        $modname = $modus === self::VIDEO_INTERAKTIV ? 'videolearn' : 'url';
+        if ($modname === 'videolearn' && !self::videolearn_verfuegbar()) {
+            throw new \moodle_exception('videolearnfehlt', 'local_kursassistent');
+        }
+        $module = $DB->get_record('modules', ['name' => $modname, 'visible' => 1], '*', MUST_EXIST);
+
+        $moduleinfo = new \stdClass();
+        $moduleinfo->modulename = $modname;
+        $moduleinfo->module = $module->id;
+        $moduleinfo->course = $course->id;
+        $moduleinfo->section = $sectionnum;
+        $moduleinfo->visible = 1;
+        $moduleinfo->visibleoncoursepage = 1;
+        $moduleinfo->name = \core_text::substr(self::bereinige_name($name, $type->titel), 0, 255);
+        $moduleinfo->introeditor = ['text' => '', 'format' => FORMAT_HTML, 'itemid' => 0];
+        $moduleinfo->showdescription = 0;
+        $moduleinfo->cmidnumber = '';
+        $moduleinfo->groupmode = 0;
+        $moduleinfo->groupingid = 0;
+
+        $abschluss = (new \completion_info($course))->is_enabled();
+
+        if ($modname === 'url') {
+            $embed = self::peertube_embed_url($url);
+            $moduleinfo->externalurl = $embed ?? $url;
+            // Videos des eigenen PeerTube laufen auf der Seite der Aktivität, alles andere öffnet sich wie üblich.
+            $moduleinfo->display = $embed !== null ? RESOURCELIB_DISPLAY_EMBED : RESOURCELIB_DISPLAY_AUTO;
+            $moduleinfo->popupwidth = 620;
+            $moduleinfo->popupheight = 450;
+            $moduleinfo->printintro = 0;
+            if ($abschluss) {
+                $moduleinfo->completion = COMPLETION_TRACKING_AUTOMATIC;
+                $moduleinfo->completionview = 1;
+                $moduleinfo->completionexpected = 0;
+            } else {
+                $moduleinfo->completion = COMPLETION_TRACKING_NONE;
+            }
+        } else {
+            $peertube = '\mod_videolearn\local\source\peertube';
+            $geprueft = $peertube::parse_url($url);
+            if (!$geprueft || !$peertube::is_allowed_origin($geprueft['origin'])) {
+                throw new \moodle_exception('videolearnnurpeertube', 'local_kursassistent');
+            }
+            $info = $peertube::fetch_video_info($geprueft['origin'], $geprueft['id']);
+            if ($info['status'] === $peertube::INFO_PRIVATE) {
+                throw new \moodle_exception('videolearnprivat', 'local_kursassistent');
+            }
+            if ($info['status'] === $peertube::INFO_NOTFOUND) {
+                throw new \moodle_exception('videolearnnichtgefunden', 'local_kursassistent');
+            }
+            $moduleinfo->videosource = 'peertube';
+            $moduleinfo->videourl = $url;
+            // Ohne die Länge stimmen Zeitleiste und Fortschritt erst nach dem ersten Abspielen.
+            $moduleinfo->videoduration = $info['status'] === $peertube::INFO_OK ? (int) $info['duration'] : 0;
+            $moduleinfo->behaviour = 'immediatefeedback';
+            $moduleinfo->pauseoninteraction = 1;
+            $moduleinfo->allowskip = 0;
+            $moduleinfo->seekmode = 0;
+            $moduleinfo->notesenabled = 1;
+            $moduleinfo->grade = 100;
+            $moduleinfo->maxattempts = 0;
+            $moduleinfo->gradingmethod = 'highest';
+            if ($abschluss) {
+                // Wie im Formular von mod_videolearn vorbelegt: 80 Prozent des Videos angesehen.
+                $moduleinfo->completion = COMPLETION_TRACKING_AUTOMATIC;
+                $moduleinfo->completionwatchedenabled = 1;
+                $moduleinfo->completionwatchedpercent = 80;
+                $moduleinfo->completionanswered = 0;
+                $moduleinfo->completionmingradeenabled = 0;
+                $moduleinfo->completionexpected = 0;
+            } else {
+                $moduleinfo->completion = COMPLETION_TRACKING_NONE;
+            }
+        }
+
+        $erzeugt = create_module($moduleinfo);
+        rebuild_course_cache($courseid, true);
+
+        return (int) $erzeugt->coursemodule;
+    }
+
     /**
      * Bereinigt einen Namen für ein Textfeld und begrenzt ihn auf 100 Zeichen.
      *

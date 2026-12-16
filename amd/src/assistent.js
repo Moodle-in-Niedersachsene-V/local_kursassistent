@@ -670,7 +670,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                     $panes.append($pane);
                 });
 
-                $videowrap.append(baueNamensfeld(b.id), $tabbar, $panes);
+                $videowrap.append(baueNamensfeld(b.id), $tabbar, $panes,
+                    baueVideoDarstellung(b.id, !!response.videolearnverfuegbar));
             }
 
             $container.append($videowrap);
@@ -786,9 +787,10 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
      * @param {Number} typeid
      * @param {File} file
      * @param {String} name Name für die Listen des Assistenten, leer für den Standardnamen
+     * @param {String} darstellung text, url oder videolearn
      * @return {jQuery.Promise}
      */
-    function ladeVideoHoch(sectionnum, typeid, file, name) {
+    function ladeVideoHoch(sectionnum, typeid, file, name, darstellung) {
         var formdata = new FormData();
         formdata.append('sesskey', M.cfg.sesskey);
         formdata.append('courseid', courseid);
@@ -796,6 +798,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         formdata.append('typeid', typeid);
         formdata.append('videofile', file);
         formdata.append('name', name || '');
+        formdata.append('darstellung', darstellung || 'text');
 
         var deferred = $.Deferred();
 
@@ -817,6 +820,44 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         });
 
         return deferred.promise();
+    }
+
+    /**
+     * Baut die Auswahl, wie ein Video im Kurs erscheint.
+     *
+     * @param {Number} typeid Baustein-ID
+     * @param {Boolean} videolearn Interaktives Video (mod_videolearn) anbieten
+     * @return {jQuery}
+     */
+    function baueVideoDarstellung(typeid, videolearn) {
+        var optionen = [
+            {wert: 'url', text: 'Als Link-Aktivität: erscheint im Arbeitsplaner, Abschluss „Video angesehen“ möglich'},
+            {wert: 'text', text: 'Auf der Kursseite abspielen (Textfeld): im Arbeitsplaner nur bei manuellem Abschluss'}
+        ];
+        if (videolearn) {
+            optionen.push({
+                wert: 'videolearn',
+                text: 'Als interaktives Video (nur PeerTube-Videos): erscheint im Arbeitsplaner, ' +
+                    'Fragen im Video möglich'
+            });
+        }
+        var $gruppe = $('<fieldset>', {'class': 'local-kursassistent-videodarstellung mt-2'});
+        $gruppe.append($('<legend>', {'class': 'small font-weight-bold mb-1', text: 'Darstellung im Kurs'}));
+        optionen.forEach(function(o, idx) {
+            var id = 'local-kursassistent-darstellung-' + typeid + '-' + o.wert;
+            var $zeile = $('<div>', {'class': 'form-check'});
+            $zeile.append($('<input>', {
+                type: 'radio',
+                id: id,
+                name: 'local-kursassistent-darstellung-' + typeid,
+                value: o.wert,
+                'class': 'form-check-input local-kursassistent-darstellung',
+                checked: idx === 0
+            }));
+            $zeile.append($('<label>', {'class': 'form-check-label small', 'for': id, text: o.text}));
+            $gruppe.append($zeile);
+        });
+        return $gruppe;
     }
 
     /**
@@ -1508,10 +1549,14 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 var $wrap = $overlay.find('.local-kursassistent-videowrap[data-typeid="' + typeid + '"]');
                 var activeTab = $wrap.find('.local-kursassistent-tabbtn.active').data('tab');
                 var videoname = $wrap.find('.local-kursassistent-videoname').val() || '';
+                var darstellung = $wrap.find('.local-kursassistent-darstellung:checked').val() || 'text';
 
                 if (activeTab === 'link') {
                     var url = $wrap.find('.local-kursassistent-linkinput').val() || '';
-                    if (url) {
+                    if (url && darstellung !== 'text') {
+                        auswahl.push({typeid: typeid, inhalt: '', name: videoname, darstellung: darstellung,
+                            videourl: url});
+                    } else if (url) {
                         var safeUrl = $('<div>').text(url).html();
                         inhalt = '<div class="local-kursassistent-video-embed"><p><a href="' + safeUrl +
                             '" target="_blank" rel="noopener">' + safeUrl + '</a></p></div>';
@@ -1522,7 +1567,10 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 } else if (activeTab === 'verlinken') {
                     var $selected = $wrap.find('.local-kursassistent-galerie-item.selected');
                     var gurl = $selected.length ? $selected.data('url') : '';
-                    if (gurl) {
+                    if (gurl && darstellung !== 'text') {
+                        auswahl.push({typeid: typeid, inhalt: '', name: videoname, darstellung: darstellung,
+                            videourl: gurl});
+                    } else if (gurl) {
                         // URL in eigenem Absatz, Linktext = URL: passt zum bestehenden
                         // Fallback-Renderer von repository_peertubeoauth, der solche Links
                         // automatisch in ein eingebettetes iFrame umwandelt. Der umgebende
@@ -1537,7 +1585,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                     var $fileinput = $wrap.find('.local-kursassistent-fileinput');
                     var file = $fileinput.length && $fileinput[0].files.length ? $fileinput[0].files[0] : null;
                     if (file) {
-                        videouploads.push({typeid: typeid, file: file, name: videoname});
+                        videouploads.push({typeid: typeid, file: file, name: videoname, darstellung: darstellung});
                     }
                     // Kein Datei ausgewählt: Baustein wird einfach übersprungen (kein Platzhalter nötig).
                 }
@@ -1565,7 +1613,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
         }
 
         videouploads.forEach(function(item) {
-            promises.push(ladeVideoHoch(sectionnum, item.typeid, item.file, item.name));
+            promises.push(ladeVideoHoch(sectionnum, item.typeid, item.file, item.name, item.darstellung));
         });
 
         $.when.apply($, promises).done(function() {

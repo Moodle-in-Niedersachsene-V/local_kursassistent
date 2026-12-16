@@ -12,7 +12,7 @@ can extend the building blocks freely.
 ## Features
 
 - **Learning information**: text blocks with icon and heading (learning goals, prerequisites, tips, ...)
-- **Learning material**: files (created as a file activity with optional completion "view") and images (text block) through the Moodle file picker, videos through a
+- **Learning material**: videos (as link activity, interactive video with mod_videolearn if installed, or text block), files (created as a file activity with optional completion "view") and images (text block) through the Moodle file picker, videos through a
   PeerTube selection, direct upload or an external link
 - **Activities**: jump to Moodle's "Add an activity" with the type and target section preselected
 - **Course setup**: change the course format, apply the content of a course template, apply

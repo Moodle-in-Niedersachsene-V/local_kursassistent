@@ -147,4 +147,67 @@ final class material_test extends \advanced_testcase {
 
         $this->assertArrayHasKey((int) $student->id, statistics::aufgaben_zu_bewerten((int) $assign->id));
     }
+
+    /**
+     * Only addresses of the own PeerTube server are turned into an embed address.
+     */
+    public function test_peertube_embed_url(): void {
+        $this->resetAfterTest();
+        set_config('instanceurl', 'https://tube.example.org', 'peertubeoauth');
+
+        $this->assertSame(
+            'https://tube.example.org/videos/embed/abc123',
+            manager::peertube_embed_url('https://tube.example.org/w/abc123')
+        );
+        $this->assertSame(
+            'https://tube.example.org/videos/embed/abc123',
+            manager::peertube_embed_url('https://tube.example.org/videos/watch/abc123')
+        );
+        $this->assertNull(manager::peertube_embed_url('https://evil.example.com/w/abc123'));
+        $this->assertNull(manager::peertube_embed_url('javascript:alert(1)'));
+        $this->assertNull(manager::peertube_embed_url('https://tube.example.org/other/abc123'));
+    }
+
+    /**
+     * A video as link activity gets the view completion and the embed display on the own PeerTube.
+     */
+    public function test_video_als_link_aktivitaet(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('instanceurl', 'https://tube.example.org', 'peertubeoauth');
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $type = (object) ['titel' => 'Video'];
+
+        $cmid = manager::create_video_activity(
+            $course->id,
+            1,
+            $type,
+            'https://tube.example.org/w/abc123',
+            'Mein Video',
+            manager::VIDEO_URL
+        );
+
+        $cm = get_coursemodule_from_id('url', $cmid, 0, false, MUST_EXIST);
+        $this->assertSame('Mein Video', $cm->name);
+        $this->assertEquals(COMPLETION_TRACKING_AUTOMATIC, $cm->completion);
+        $this->assertEquals(1, $cm->completionview);
+        $url = $DB->get_record('url', ['id' => $cm->instance], '*', MUST_EXIST);
+        $this->assertSame('https://tube.example.org/videos/embed/abc123', $url->externalurl);
+        $this->assertEquals(RESOURCELIB_DISPLAY_EMBED, $url->display);
+    }
+
+    /**
+     * An invalid address is refused.
+     */
+    public function test_video_adresse_ungueltig(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+
+        $this->expectException(\moodle_exception::class);
+        $type = (object) ['titel' => 'Video'];
+        manager::create_video_activity($course->id, 1, $type, 'javascript:alert(1)', '', manager::VIDEO_URL);
+    }
 }

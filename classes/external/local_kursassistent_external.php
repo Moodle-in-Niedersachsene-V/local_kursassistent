@@ -318,6 +318,7 @@ class local_kursassistent_external extends external_api {
             'videoaktiv' => $videoaktiv,
             'repoverfuegbar' => $repoverfuegbar,
             'uploadverfuegbar' => $uploadverfuegbar,
+            'videolearnverfuegbar' => $videoaktiv && manager::videolearn_verfuegbar(),
             'channelready' => (bool) $channel['ready'],
             'channelname' => $channel['channelname'] ?? '',
             'vorlagenverfuegbar' => \local_kursassistent\vorlagen_manager::is_aktiv(),
@@ -346,6 +347,7 @@ class local_kursassistent_external extends external_api {
             'videoaktiv' => new external_value(PARAM_BOOL, 'Video-Funktion aktiv'),
             'repoverfuegbar' => new external_value(PARAM_BOOL, 'Verlinkung verfügbar'),
             'uploadverfuegbar' => new external_value(PARAM_BOOL, 'Upload verfügbar'),
+            'videolearnverfuegbar' => new external_value(PARAM_BOOL, 'Interaktives Video verfügbar', VALUE_DEFAULT, false),
             'channelready' => new external_value(PARAM_BOOL, 'Kanal bereit'),
             'channelname' => new external_value(PARAM_TEXT, 'Kanalname', VALUE_DEFAULT, ''),
             'vorlagenverfuegbar' => new external_value(PARAM_BOOL, 'Kursvorlagen konfiguriert'),
@@ -365,6 +367,13 @@ class local_kursassistent_external extends external_api {
                 'typeid' => new external_value(PARAM_INT, 'Baustein-ID'),
                 'inhalt' => new external_value(PARAM_RAW, 'Eingegebener bzw. generierter Inhalt', VALUE_DEFAULT, ''),
                 'name' => new external_value(PARAM_TEXT, 'Name für die Listen des Assistenten', VALUE_DEFAULT, ''),
+                'darstellung' => new external_value(
+                    PARAM_ALPHA,
+                    'Nur bei Videos: text, url oder videolearn',
+                    VALUE_DEFAULT,
+                    'text'
+                ),
+                'videourl' => new external_value(PARAM_RAW, 'Nur bei Videos: Adresse des Videos', VALUE_DEFAULT, ''),
             ])),
         ]);
     }
@@ -391,13 +400,28 @@ class local_kursassistent_external extends external_api {
         $erzeugt = [];
         foreach ($params['auswahl'] as $item) {
             $type = manager::get_type((int) $item['typeid']);
-            $cmid = manager::create_label(
-                $params['courseid'],
-                $params['sectionnum'],
-                $type,
-                $item['inhalt'] ?? '',
-                $item['name'] ?? ''
-            );
+            $darstellung = $item['darstellung'] ?? manager::VIDEO_TEXT;
+            if ($type->typ === 'video' && $darstellung !== manager::VIDEO_TEXT) {
+                if (!in_array($darstellung, [manager::VIDEO_URL, manager::VIDEO_INTERAKTIV], true)) {
+                    throw new \invalid_parameter_exception('darstellung');
+                }
+                $cmid = manager::create_video_activity(
+                    $params['courseid'],
+                    $params['sectionnum'],
+                    $type,
+                    (string) ($item['videourl'] ?? ''),
+                    $item['name'] ?? '',
+                    $darstellung
+                );
+            } else {
+                $cmid = manager::create_label(
+                    $params['courseid'],
+                    $params['sectionnum'],
+                    $type,
+                    $item['inhalt'] ?? '',
+                    $item['name'] ?? ''
+                );
+            }
             $erzeugt[] = ['typeid' => (int) $type->id, 'cmid' => $cmid];
         }
 
