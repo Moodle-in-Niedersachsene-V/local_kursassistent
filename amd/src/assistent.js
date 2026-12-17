@@ -832,6 +832,61 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
     }
 
     /**
+     * Liest die Eingaben eines Video-Bausteins und legt sie in die Listen für Webservice und Upload.
+     *
+     * @param {jQuery} $overlay
+     * @param {Number} typeid Baustein-ID
+     * @param {Array} auswahl Liste der Bausteine für den Webservice
+     * @param {Array} videouploads Liste der hochzuladenden Dateien
+     * @return {Boolean} false, wenn weder ein Video noch eine Datei noch ein Link angegeben wurde
+     */
+    function sammleVideo($overlay, typeid, auswahl, videouploads) {
+        var $wrap = $overlay.find('.local-kursassistent-videowrap[data-typeid="' + typeid + '"]');
+        var activeTab = $wrap.find('.local-kursassistent-tabbtn.active').data('tab');
+        var name = $wrap.find('.local-kursassistent-videoname').val() || '';
+        var darstellung = $wrap.find('.local-kursassistent-darstellung:checked').val() || 'text';
+
+        if (activeTab === 'hochladen') {
+            var $fileinput = $wrap.find('.local-kursassistent-fileinput');
+            var file = $fileinput.length && $fileinput[0].files.length ? $fileinput[0].files[0] : null;
+            if (!file) {
+                return false;
+            }
+            videouploads.push({typeid: typeid, file: file, name: name, darstellung: darstellung});
+            return true;
+        }
+
+        var url;
+        if (activeTab === 'link') {
+            url = $wrap.find('.local-kursassistent-linkinput').val() || '';
+        } else {
+            var $selected = $wrap.find('.local-kursassistent-galerie-item.selected');
+            url = $selected.length ? $selected.data('url') : '';
+        }
+        if (!url) {
+            return false;
+        }
+
+        if (darstellung !== 'text') {
+            auswahl.push({typeid: typeid, inhalt: '', name: name, darstellung: darstellung, videourl: url});
+            return true;
+        }
+
+        // URL in eigenem Absatz, Linktext = URL: passt zum bestehenden Fallback-Renderer von
+        // repository_peertubeoauth, der solche Links in ein eingebettetes iFrame umwandelt.
+        // Der umgebende Container begrenzt die Darstellungsgröße.
+        var safeUrl = $('<div>').text(url).html();
+        var ziel = activeTab === 'link' ? ' target="_blank" rel="noopener"' : '';
+        auswahl.push({
+            typeid: typeid,
+            inhalt: '<div class="local-kursassistent-video-embed"><p><a href="' + safeUrl + '"' + ziel + '>' +
+                safeUrl + '</a></p></div>',
+            name: name
+        });
+        return true;
+    }
+
+    /**
      * Baut die Auswahl, wie ein Video im Kurs erscheint.
      *
      * @param {Number} typeid Baustein-ID
@@ -1556,52 +1611,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
                 inhalt = '<p>' + $('<div>').text(text).html() + '</p>';
                 auswahl.push({typeid: typeid, inhalt: inhalt});
             } else if (typ === 'video') {
-                var $wrap = $overlay.find('.local-kursassistent-videowrap[data-typeid="' + typeid + '"]');
-                var activeTab = $wrap.find('.local-kursassistent-tabbtn.active').data('tab');
-                var videoname = $wrap.find('.local-kursassistent-videoname').val() || '';
-                var darstellung = $wrap.find('.local-kursassistent-darstellung:checked').val() || 'text';
-
-                if (activeTab === 'link') {
-                    var url = $wrap.find('.local-kursassistent-linkinput').val() || '';
-                    if (!url) {
-                        videoohneauswahl = true;
-                    } else if (darstellung !== 'text') {
-                        auswahl.push({typeid: typeid, inhalt: '', name: videoname, darstellung: darstellung,
-                            videourl: url});
-                    } else {
-                        var safeUrl = $('<div>').text(url).html();
-                        inhalt = '<div class="local-kursassistent-video-embed"><p><a href="' + safeUrl +
-                            '" target="_blank" rel="noopener">' + safeUrl + '</a></p></div>';
-                        auswahl.push({typeid: typeid, inhalt: inhalt, name: videoname});
-                    }
-                } else if (activeTab === 'verlinken') {
-                    var $selected = $wrap.find('.local-kursassistent-galerie-item.selected');
-                    var gurl = $selected.length ? $selected.data('url') : '';
-                    if (gurl && darstellung !== 'text') {
-                        auswahl.push({typeid: typeid, inhalt: '', name: videoname, darstellung: darstellung,
-                            videourl: gurl});
-                    } else if (gurl) {
-                        // URL in eigenem Absatz, Linktext = URL: passt zum bestehenden
-                        // Fallback-Renderer von repository_peertubeoauth, der solche Links
-                        // automatisch in ein eingebettetes iFrame umwandelt. Der umgebende
-                        // Container begrenzt die Darstellungsgröße.
-                        var safeGurl = $('<div>').text(gurl).html();
-                        inhalt = '<div class="local-kursassistent-video-embed"><p><a href="' + safeGurl +
-                            '">' + safeGurl + '</a></p></div>';
-                        auswahl.push({typeid: typeid, inhalt: inhalt, name: videoname});
-                    }
-                    if (!gurl) {
-                        videoohneauswahl = true;
-                    }
-                } else if (activeTab === 'hochladen') {
-                    var $fileinput = $wrap.find('.local-kursassistent-fileinput');
-                    var file = $fileinput.length && $fileinput[0].files.length ? $fileinput[0].files[0] : null;
-                    if (file) {
-                        videouploads.push({typeid: typeid, file: file, name: videoname, darstellung: darstellung});
-                    }
-                    if (!file) {
-                        videoohneauswahl = true;
-                    }
+                if (!sammleVideo($overlay, typeid, auswahl, videouploads)) {
+                    videoohneauswahl = true;
                 }
             } else {
                 inhalt = '<p class="text-muted">Inhalt wird nach Upload ergänzt.</p>';
