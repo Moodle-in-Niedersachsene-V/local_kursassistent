@@ -139,8 +139,12 @@ class workplanner_callback {
                     continue;
                 }
                 $row = $rows[(int) $cm->instance] ?? null;
-                if (!$row || \local_kursassistent\manager::get_textfeld_art((string) $row->intro) !== 'lerninformation'
-                        || \local_kursassistent\manager::ist_lernmaterial_label((string) $row->intro)) {
+                if (!$row) {
+                    continue;
+                }
+                $intro = (string) $row->intro;
+                $istinfo = \local_kursassistent\manager::get_textfeld_art($intro) === 'lerninformation';
+                if (!$istinfo || \local_kursassistent\manager::ist_lernmaterial_label($intro)) {
                     continue;
                 }
                 $text = file_rewrite_pluginfile_urls(
