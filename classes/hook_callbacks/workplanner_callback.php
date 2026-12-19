@@ -20,7 +20,7 @@ use local_kursassistent\course_info;
 use local_kursassistent\exacomp_bruecke;
 
 /**
- * Feeds the work planner (block_workplanner) with course infos, teacher notes and competencies.
+ * Feeds the work planner (block_workplanner) with course infos, section infos, teacher notes and competencies.
  *
  * The block does not know this plugin. It fires the hook \block_workplanner\hook\extend_planner whenever
  * it builds the planner for one person, and this callback adds what the person may see. If the block is not
@@ -51,6 +51,7 @@ class workplanner_callback {
             }
 
             self::add_infos($hook, $userid, $courseid);
+            self::add_sectioninfos($hook, $userid, $courseid);
             self::add_notes($hook, $userid, $courseid);
             self::add_competencies($hook, $userid, $courseid);
         }
@@ -80,6 +81,85 @@ class workplanner_callback {
                 $hook->add_info($courseid, $text, $info->authorname, (int) $info->timecreated);
             }
         }
+    }
+
+    /**
+     * Adds the learning information of the sections (goals, requirements, period and so on).
+     *
+     * Older builds of the block do not know add_sectioninfo(), so the method is checked first.
+     *
+     * @param \block_workplanner\hook\extend_planner $hook
+     * @param int $userid
+     * @param int $courseid
+     */
+    protected static function add_sectioninfos(\block_workplanner\hook\extend_planner $hook, int $userid, int $courseid): void {
+        if (!method_exists($hook, 'add_sectioninfo')) {
+            return;
+        }
+        foreach (self::collect_sectioninfos($courseid, $userid) as $sectionid => $info) {
+            $hook->add_sectioninfo($courseid, (int) $sectionid, $info['text'], FORMAT_HTML, '', (int) $info['timemodified']);
+        }
+    }
+
+    /**
+     * Collects the learning information of the sections the person may see.
+     *
+     * Learning information are text blocks of the assistant that carry the icon heading of a building block
+     * and contain only text (no file, image or video). All of a section are joined in course order, each
+     * with its own heading. Hidden text blocks and sections are left out. Embedded images are rewritten to
+     * the plugin file URL of the text block, Moodle checks the access there. One query for all text blocks.
+     *
+     * @param int $courseid
+     * @param int $userid
+     * @return array section id => ['text' => formatted HTML, 'timemodified' => int]
+     */
+    public static function collect_sectioninfos(int $courseid, int $userid): array {
+        global $DB;
+
+        $modinfo = get_fast_modinfo($courseid, $userid);
+        $labels = [];
+        foreach ($modinfo->get_instances_of('label') as $cm) {
+            if ($cm->uservisible && $cm->deletioninprogress == 0) {
+                $labels[(int) $cm->instance] = $cm;
+            }
+        }
+        if (!$labels) {
+            return [];
+        }
+        $rows = $DB->get_records_list('label', 'id', array_keys($labels), '', 'id, intro, introformat, timemodified');
+
+        $result = [];
+        foreach ($modinfo->get_section_info_all() as $section) {
+            if (!$section->uservisible) {
+                continue;
+            }
+            foreach ($modinfo->sections[$section->section] ?? [] as $cmid) {
+                $cm = $modinfo->get_cm($cmid);
+                if ($cm->modname !== 'label' || !isset($labels[(int) $cm->instance])) {
+                    continue;
+                }
+                $row = $rows[(int) $cm->instance] ?? null;
+                if (!$row || \local_kursassistent\manager::get_textfeld_art((string) $row->intro) !== 'lerninformation'
+                        || \local_kursassistent\manager::ist_lernmaterial_label((string) $row->intro)) {
+                    continue;
+                }
+                $text = file_rewrite_pluginfile_urls(
+                    (string) $row->intro,
+                    'pluginfile.php',
+                    $cm->context->id,
+                    'mod_label',
+                    'intro',
+                    null
+                );
+                $vorher = $result[(int) $section->id] ?? ['text' => '', 'timemodified' => 0];
+                $result[(int) $section->id] = [
+                    'text' => $vorher['text'] . $text,
+                    'timemodified' => max($vorher['timemodified'], (int) $row->timemodified),
+                ];
+            }
+        }
+
+        return $result;
     }
 
     /**

@@ -23,7 +23,7 @@ can extend the building blocks freely.
   learning paths, an overview with visibility, reordering by drag and drop and duplicating
   (also into another course), assigning competencies from the Exabis competence grid, and
   statistics with a status per person and activity (done, in progress, open, overdue), filters
-  and notes on participants, general or per activity; for assignments a link opens Moodle's grader and marks submissions waiting for a grade
+  and notes on participants, general or per activity; the work planner (block_workplanner 2026102017 or later) also shows the learning information of the sections; for assignments a link opens Moodle's grader and marks submissions waiting for a grade
 - **My progress**: participants see their own completion progress in the course with the status
   of each activity, their next step and collapsible sections
 - **Work planner (block_workplanner)**: if the block is installed, learners see course infos, teacher notes per activity and the competencies of the activities there. Competencies are awarded in Exabis automatically once a learner has completed all activities a competency is assigned to (can be switched off in the settings)

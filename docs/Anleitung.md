@@ -249,6 +249,7 @@ Ist der Arbeitsplaner für Lernende (Block `block_workplanner`) auf der Website 
 
 - **Infos deiner Lehrkräfte:** Die Kursinfos, die du im Dashboard schreibst. Lernende sehen nur Infos an alle und Infos, die an sie gerichtet sind.
 - **Hinweis deiner Lehrkraft:** Die Anmerkung, die du je Aktivität für eine Person oder für alle schreibst und für die Lernenden sichtbar lässt. Allgemeine Anmerkungen zur Person erscheinen dort noch nicht.
+- **Lerninformationen:** Die Lerninformationen (Lernziele, Anforderungen, Zeitraum usw.), die du mit den Bausteinen in einen Abschnitt einfügst. Der Arbeitsplaner zeigt sie im Bereich „Lerninformationen“, sobald ein Kurs gewählt ist. Mehrere Lerninformationen eines Abschnitts erscheinen nacheinander mit ihren Überschriften. Ausgeblendete Lerninformationen und Abschnitte sehen Lernende nicht. Dafür braucht der Block `block_workplanner` den Build 2026102017 oder neuer; ältere Builds ignorieren die Lerninformationen.
 - **Kompetenzen:** Die Kompetenzen, die du in der Übersicht den Aktivitäten zugeordnet hast. Dafür muss Exabis installiert sein.
 
 **Kompetenzen automatisch vergeben:** Sobald eine Person **alle** Aktivitäten abgeschlossen hat, denen eine Kompetenz zugeordnet ist, trägt der Kursassistent die Kompetenz im Kompetenzraster von Exabis ein. Dabei gilt:
