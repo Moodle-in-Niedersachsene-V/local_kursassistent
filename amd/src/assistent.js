@@ -887,6 +887,101 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
     }
 
     /**
+     * Baut die Fortschrittsbalken der Statistik: ein einklappbarer Block je Abschnitt.
+     *
+     * Die Überschrift zeigt Anzahl und mittleren Fortschritt, damit auch ein eingeklappter Abschnitt
+     * etwas aussagt. Die Abschnitte sind zu Beginn eingeklappt. Ein Knopf klappt alle zusammen oder auf.
+     *
+     * @param {Array} activities Aktivitäten der Statistik, nach Abschnitt sortiert
+     * @return {jQuery}
+     */
+    function baueStatistikBalken(activities) {
+        var $bereich = $('<div>', {'class': 'local-kursassistent-stat-balken mb-3'});
+        var gruppen = [];
+        activities.forEach(function(activity) {
+            var letzte = gruppen[gruppen.length - 1];
+            if (!letzte || letzte.nummer !== activity.sectionnum) {
+                letzte = {nummer: activity.sectionnum, name: activity.sectionname, aktivitaeten: []};
+                gruppen.push(letzte);
+            }
+            letzte.aktivitaeten.push(activity);
+        });
+
+        var $alle = $('<button>', {
+            type: 'button',
+            'class': 'btn btn-sm btn-outline-secondary mb-2',
+            text: '▸ Alle Abschnitte ausklappen'
+        });
+        var $koepfe = $();
+        var $inhalte = $();
+
+        gruppen.forEach(function(gruppe, index) {
+            var moeglich = 0;
+            var erledigt = 0;
+            gruppe.aktivitaeten.forEach(function(a) {
+                moeglich += a.totalusers;
+                erledigt += a.completedusers;
+            });
+            var prozent = moeglich > 0 ? Math.round((erledigt / moeglich) * 100) : 0;
+            var inhaltid = 'local-kursassistent-stat-abschnitt-' + index;
+
+            var $kopf = $('<button>', {
+                type: 'button',
+                'class': 'btn btn-link p-0 mt-3 mb-1 text-left local-kursassistent-stat-section-header',
+                'aria-expanded': 'false',
+                'aria-controls': inhaltid
+            });
+            $kopf.append($('<span>', {'class': 'local-kursassistent-stat-pfeil mr-1', text: '▸'}));
+            $kopf.append($('<span>', {text: gruppe.name}));
+            $kopf.append($('<span>', {
+                'class': 'small text-muted ml-2',
+                text: gruppe.aktivitaeten.length + ' Aktivitäten · ' + prozent + ' %'
+            }));
+
+            var $inhalt = $('<div>', {id: inhaltid, 'class': 'd-none'});
+            gruppe.aktivitaeten.forEach(function(activity) {
+                var anteil = activity.totalusers > 0
+                    ? Math.round((activity.completedusers / activity.totalusers) * 100)
+                    : 0;
+                var $row = $('<div>', {'class': 'local-kursassistent-stat-row mb-2'});
+                var $label = $('<div>', {'class': 'd-flex justify-content-between align-items-center mb-1'});
+                $label.append($('<span>', {'class': 'small'})
+                    .append($('<span>', {'class': 'badge badge-secondary mr-1', text: activity.modname}))
+                    .append($('<span>', {text: activity.name}))
+                );
+                $label.append($('<span>', {
+                    'class': 'small text-muted',
+                    text: activity.completedusers + ' / ' + activity.totalusers
+                }));
+                $row.append($label, erzeugeBalken(anteil));
+                $inhalt.append($row);
+            });
+
+            $kopf.on('click', function() {
+                var offen = $kopf.attr('aria-expanded') === 'true';
+                $kopf.attr('aria-expanded', offen ? 'false' : 'true');
+                $kopf.find('.local-kursassistent-stat-pfeil').text(offen ? '▸' : '▾');
+                $inhalt.toggleClass('d-none', offen);
+            });
+
+            $koepfe = $koepfe.add($kopf);
+            $inhalte = $inhalte.add($inhalt);
+            $bereich.append($('<div>').append($kopf), $inhalt);
+        });
+
+        $alle.on('click', function() {
+            // Ist mindestens ein Abschnitt offen, klappt der Knopf alle zu, sonst alle auf.
+            var einklappen = $koepfe.filter('[aria-expanded="true"]').length > 0;
+            $koepfe.attr('aria-expanded', einklappen ? 'false' : 'true');
+            $koepfe.find('.local-kursassistent-stat-pfeil').text(einklappen ? '▸' : '▾');
+            $inhalte.toggleClass('d-none', einklappen);
+            $alle.text(einklappen ? '▸ Alle Abschnitte ausklappen' : '▾ Alle Abschnitte einklappen');
+        });
+
+        return $bereich.prepend($alle);
+    }
+
+    /**
      * Baut die Auswahl, wie ein Video im Kurs erscheint.
      *
      * @param {Number} typeid Baustein-ID
@@ -4519,37 +4614,8 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'core/sortable_l
             $summary.append($overallBar);
             $subpanel.append($summary);
 
-            // Fortschrittsbalken pro Aktivität, gruppiert nach Abschnitt.
-            var $balkenBereich = $('<div>', {'class': 'local-kursassistent-stat-balken mb-3'});
-            var currentSection = -1;
-
-            response.activities.forEach(function(activity) {
-                // Abschnitts-Überschrift.
-                if (activity.sectionnum !== currentSection) {
-                    currentSection = activity.sectionnum;
-                    $balkenBereich.append($('<div>', {
-                        'class': 'local-kursassistent-stat-section-header mt-3 mb-1',
-                        text: activity.sectionname
-                    }));
-                }
-
-                var percent = activity.totalusers > 0
-                    ? Math.round((activity.completedusers / activity.totalusers) * 100)
-                    : 0;
-                var $row = $('<div>', {'class': 'local-kursassistent-stat-row mb-2'});
-                var $label = $('<div>', {'class': 'd-flex justify-content-between align-items-center mb-1'});
-                $label.append($('<span>', {'class': 'small'})
-                    .append($('<span>', {'class': 'badge badge-secondary mr-1', text: activity.modname}))
-                    .append($('<span>', {text: activity.name}))
-                );
-                $label.append($('<span>', {
-                    'class': 'small text-muted',
-                    text: activity.completedusers + ' / ' + activity.totalusers
-                }));
-                $row.append($label);
-                $row.append(erzeugeBalken(percent));
-                $balkenBereich.append($row);
-            });
+            // Fortschrittsbalken pro Aktivität, gruppiert nach Abschnitt und je Abschnitt einklappbar.
+            var $balkenBereich = baueStatistikBalken(response.activities);
 
             $subpanel.append($balkenBereich);
 

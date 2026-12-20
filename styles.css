@@ -623,6 +623,12 @@
     padding-bottom: 2px;
 }
 
+.btn.local-kursassistent-stat-section-header {
+    display: block;
+    width: 100%;
+    text-decoration: none;
+}
+
 /* Fortschrittsbalken */
 .local-kursassistent-bar-track {
     width: 100%;
